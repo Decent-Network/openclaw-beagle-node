@@ -1,0 +1,20 @@
+version: 1
+# Files: the workspace and /tmp. System folders read-only. Everything else is closed.
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /lib64, /proc, /dev/urandom, /etc, /var/log, /sys/fs/cgroup]
+  read_write: [/sandbox, /agent, /tmp, /dev/null]
+landlock:
+  compatibility: hard_requirement   # no Landlock, no sandbox
+# Network: one site, read only, and only for curl. Everything else is closed.
+network_policies:
+  openclaw_docs:
+    name: openclaw-docs-readonly
+    endpoints:
+      - host: docs.openclaw.ai
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-only
+    binaries:
+      - { path: /usr/bin/curl }

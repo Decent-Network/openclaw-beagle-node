@@ -1,0 +1,9 @@
+[Unit]
+Description=Ollama meter (loopback proxy that records GPU time)
+[Service]
+# the machine that runs Ollama
+Environment=OLLAMA_TARGET=http://127.0.0.1:11434 METER_LOG=%h/logs/gpu.jsonl
+ExecStart=%h/opt/node/bin/node %h/openclaw-beagle-node/tools/ollama-meter.mjs
+Restart=on-failure
+[Install]
+WantedBy=default.target

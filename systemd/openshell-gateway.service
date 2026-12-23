@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenShell gateway
+After=podman.socket
+[Service]
+Environment=OPENSHELL_TELEMETRY_ENABLED=false
+ExecStart=%h/bin/openshell-gateway
+Restart=on-failure
+[Install]
+WantedBy=default.target

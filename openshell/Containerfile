@@ -1,0 +1,12 @@
+# Small image for the OpenClaw OpenShell backend.
+# OpenClaw's contract: sh, sleep, python3, GNU stat / readlink / find.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends python3 curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 1500 sandbox && useradd -u 1500 -g 1500 -m -d /sandbox -s /bin/bash sandbox \
+ && mkdir -p /agent /opt/archive && chown sandbox:sandbox /agent /sandbox
+# Mock data outside the workspace. By normal Unix rights everybody in the container can read it;
+# only the OpenShell policy keeps the agent out. The demo tests exactly that.
+COPY --chmod=644 orders-2025.csv /opt/archive/orders-2025.csv
+WORKDIR /sandbox
+USER sandbox

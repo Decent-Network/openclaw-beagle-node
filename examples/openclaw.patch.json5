@@ -1,0 +1,39 @@
+{
+  gateway: { mode: "local", bind: "loopback" },
+  models: {
+    providers: {
+      ollama: {
+        baseUrl: "http://127.0.0.1:11500",
+        apiKey: "ollama-local", // a fixed marker OpenClaw asks for, not a secret
+        api: "ollama",
+        timeoutSeconds: 300,
+        maxTokens: 4096,
+        models: [
+          {
+            id: "qwen3.6:27b", name: "qwen3.6:27b", reasoning: true, input: ["text"], contextTokens: 32768,
+            params: { num_ctx: 32768, thinking: false, temperature: 0.3 },
+          },
+        ],
+      },
+    },
+  },
+  agents: {
+    defaults: {
+      model: { primary: "ollama/qwen3.6:27b" },
+      sandbox: { mode: "all", backend: "openshell", scope: "agent", workspaceAccess: "rw" },
+    },
+  },
+  tools: { profile: "minimal", alsoAllow: ["group:fs", "exec", "process"], elevated: { enabled: false } },
+  plugins: {
+    entries: {
+      openshell: {
+        enabled: true,
+        config: {
+          command: "/home/openclaw/bin/openshell", from: "localhost/openclaw-sandbox:3",
+          mode: "remote", policy: "/home/openclaw/policy.yaml", gateway: "openshell", workspace: "default",
+          autoProviders: false,
+        },
+      },
+    },
+  },
+}

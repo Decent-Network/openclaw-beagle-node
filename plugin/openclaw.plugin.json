@@ -2,11 +2,36 @@
   "id": "beagle",
   "name": "Beagle Chat",
   "version": "0.1.0",
-  "channels": ["beagle"],
+  "channels": [
+    "beagle"
+  ],
   "main": "index.js",
   "type": "channel",
   "configSchema": {
     "type": "object",
     "additionalProperties": true
+  },
+  "channelConfigs": {
+    "beagle": {
+      "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "dmPolicy": {
+            "type": "string"
+          },
+          "allowFrom": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
   }
 }

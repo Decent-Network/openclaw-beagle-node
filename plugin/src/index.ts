@@ -136,6 +136,11 @@ type DiscordChannelMessage = {
   attachments?: DiscordMessageAttachment[];
 };
 
+/** Logs name a peer by a short hash, never by any part of its id. */
+function logId(value: any) {
+  return `#${require("crypto").createHash("sha256").update(String(value ?? "")).digest("hex").slice(0, 6)}`;
+}
+
 function envTruthy(value: any) {
   const text = String(value ?? "").trim().toLowerCase();
   return text === "1" || text === "true" || text === "yes" || text === "on";
@@ -1757,18 +1762,7 @@ export default function register(api: any) {
   };
 
   api.registerChannel({ plugin: channelPlugin });
-  api.registerService({
-    id: "beagle-discord-subscription-relay",
-    start: async () => {
-      const controller = new AbortController();
-      discordSubscriptionPollControllers.set("service", controller);
-      void runDiscordSubscriptionPollLoop(api, controller.signal, api?.logger);
-    },
-    stop: async () => {
-      abortDiscordSubscriptionPoller("service");
-      abortDiscordSubscriptionPollers();
-    }
-  });
+  // The Discord subscription relay of the original plugin is not registered here: this setup has no Discord.
 }
 
 /**
@@ -1825,15 +1819,11 @@ function listBeagleAccountIdsWithAutoGrow(cfg: any): {
     };
   }
 
-  const merged = new Set<string>(explicitIds);
-  const synthesized: string[] = [];
-  for (const id of agentIds) {
-    if (!merged.has(id)) {
-      merged.add(id);
-      synthesized.push(id);
-    }
-  }
-  return { ids: Array.from(merged), synthesized, templateId: explicitIds[0] };
+  // One Node sidecar holds one Beagle identity, so only the configured accounts run. The C++ sidecar
+  // made one identity per agent, and this list grew with the agents. OpenClaw 2026.12 also keeps
+  // agents under `agents.entries`, which the old code took for an agent called "entries": a second
+  // poller then competed for the same messages.
+  return { ids: explicitIds, synthesized: [], templateId: explicitIds[0] };
 }
 
 const _autogrowLogged = new Set<string>();
@@ -1899,7 +1889,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
       try {
         await sync(true);
         api?.logger?.info?.(
-          `[beagle] directory profile request handled account=${accountId} peer=${String(ev?.peer ?? "")}`
+          `[beagle] directory profile request handled account=${accountId} peer=${logId(ev?.peer)}`
         );
       } catch (err: any) {
         api?.logger?.warn?.(`[beagle] directory profile request sync failed: ${String(err)}`);
@@ -1908,7 +1898,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
     }
 
     const core = api?.runtime;
-    api?.logger?.info?.(`[beagle] handleInboundEvent peer=${String(ev?.peer ?? "")} text_len=${(ev?.text ?? "").length}`);
+    api?.logger?.info?.(`[beagle] handleInboundEvent peer=${logId(ev?.peer)} text_len=${(ev?.text ?? "").length}`);
     if (!core?.channel?.reply?.dispatchReplyWithBufferedBlockDispatcher) {
       api?.logger?.warn?.("[beagle] runtime channel reply dispatcher unavailable");
       return;
@@ -1946,11 +1936,11 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
         trustedPeerSet.has(normalizedPeerId) || trustedAddressSet.has(parsedGroup.groupAddress);
       if (requireTrustedGroup && !trustedGroup) {
         api?.logger?.warn?.(
-          `[beagle] reject untrusted group envelope peer=${normalizedPeerId} address=${parsedGroup.groupAddress}`
+          `[beagle] reject untrusted group envelope peer=${logId(normalizedPeerId)} address=${parsedGroup.groupAddress}`
         );
       } else if (!trustedGroup && hasTrustConfig) {
         api?.logger?.warn?.(
-          `[beagle] accept unsigned group envelope (not allowlisted) peer=${normalizedPeerId} address=${parsedGroup.groupAddress}`
+          `[beagle] accept unsigned group envelope (not allowlisted) peer=${logId(normalizedPeerId)} address=${parsedGroup.groupAddress}`
         );
       }
     }
@@ -1973,7 +1963,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
       inboundFilename
     ].join("|");
     if (!rememberInboundSignature(dedupeKey)) {
-      api?.logger?.info?.(`[beagle] skip duplicate inbound event peer=${normalizedPeerId} msgId=${eventId || "(none)"}`);
+      api?.logger?.info?.(`[beagle] skip duplicate inbound event peer=${logId(normalizedPeerId)} msgId=${eventId || "(none)"}`);
       return;
     }
 
@@ -1984,7 +1974,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
         channel: "beagle",
         accountId,
         peer: {
-          kind: isGroup ? "group" : "dm",
+          kind: isGroup ? "group" : "direct",
           id: conversationId
         }
       });
@@ -1998,19 +1988,26 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
         channel: "beagle",
         accountId,
         peer: {
-          kind: "dm",
+          kind: "direct",
           id: conversationId
         }
       });
     }
 
-    const sessionScope = isGroup ? "group" : "dm";
-    const sessionKey = `beagle:${accountId}:${sessionScope}:${conversationId}`;
+    // OpenClaw 2026.12 writes only keys made by its own builder. One session per friend: friends never
+    // share a conversation, whatever the global dmScope is.
+    const sessionKey = core.channel.routing.buildAgentSessionKey({
+      agentId: route.agentId,
+      channel: "beagle",
+      accountId,
+      peer: { kind: isGroup ? "group" : "direct", id: conversationId },
+      dmScope: "per-channel-peer"
+    });
 
     const storePath = core.channel.session.resolveStorePath(api?.config?.session?.store, {
       agentId: route.agentId
     });
-    const previousTimestamp = core.channel.session.readSessionUpdatedAt({
+    const previousTimestamp = await core.channel.session.readSessionUpdatedAtAsync({
       storePath,
       sessionKey
     });
@@ -2068,7 +2065,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
       "I hit a timeout before final reply. Please resend once.",
     ];
     if (FALLBACK_TEXTS.includes(body.trim())) {
-      api?.logger?.info?.(`[beagle] skip reflected fallback message from peer=${normalizedPeerId}`);
+      api?.logger?.info?.(`[beagle] skip reflected fallback message from peer=${logId(normalizedPeerId)}`);
       return;
     }
 
@@ -2115,7 +2112,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
     const bodyForAgent =
       `${body}${groupMetaNote}\n\n` +
       `[Beagle channel note: do not call the "message" tool for this conversation. ` +
-      `Reply with plain text. If you need to send media, include one line: MEDIA:<local_file_path>]`;
+      `Reply with plain text. Files cannot be attached here: put what the person needs in the text.]`;
 
     const shouldComputeCommandAuthorized =
       core?.channel?.commands?.shouldComputeCommandAuthorized?.(body, api?.config ?? {}) === true;
@@ -2164,7 +2161,7 @@ async function handleInboundEvent(api: any, accountId: string, account: BeagleAc
     });
 
     api?.logger?.info?.(
-      `[beagle] route agent=${route.agentId} chat_type=${isGroup ? "group" : "direct"} session=${sessionKey} media_path=${inboundMediaPath || "(none)"} media_type=${inboundMediaType || "(none)"}`
+      `[beagle] route agent=${route.agentId} chat_type=${isGroup ? "group" : "direct"} media_path=${inboundMediaPath || "(none)"} media_type=${inboundMediaType || "(none)"}`
     );
     await core.channel.session.recordInboundSession({
       storePath,

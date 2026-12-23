@@ -1,0 +1,11 @@
+[Unit]
+Description=Beagle sidecar (loopback HTTP for the OpenClaw plugin)
+After=beagle-mesh.service
+[Service]
+Environment=DECENT_PEER_HOME=%h/.beagle-agent
+# holds one line: SIDECAR_TOKEN=<16 or more random characters>
+EnvironmentFile=%h/.sidecar.env
+ExecStart=%h/opt/node/bin/node %h/openclaw-beagle-node/sidecar/beagle-sidecar.mjs
+Restart=on-failure
+[Install]
+WantedBy=default.target

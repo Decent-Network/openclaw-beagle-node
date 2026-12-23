@@ -1,0 +1,9 @@
+[Unit]
+Description=Beagle identity of the OpenClaw agent (agent-mesh)
+[Service]
+Environment=DECENT_PEER_HOME=%h/.beagle-agent AGENT_NAME=openclaw-agent
+Environment=PATH=%h/opt/node/bin:/usr/bin:/bin
+ExecStart=%h/opt/node/bin/mesh daemon
+Restart=on-failure
+[Install]
+WantedBy=default.target

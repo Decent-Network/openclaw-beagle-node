@@ -1,0 +1,17 @@
+{
+  // Beagle's friend list is the gate, in agent-mesh and again in the sidecar, so OpenClaw lets through what arrives here.
+  channels: {
+    beagle: {
+      dmPolicy: "open",
+      allowFrom: ["*"],
+      accounts: {
+        default: {
+          enabled: true,
+          sidecarBaseUrl: "http://127.0.0.1:39091",
+          authToken: "REPLACE_WITH_SIDECAR_TOKEN",
+          allowFrom: ["*"],
+        },
+      },
+    },
+  },
+}
