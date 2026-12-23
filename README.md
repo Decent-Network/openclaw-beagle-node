@@ -3,6 +3,8 @@
 Give an OpenClaw agent work from a Beagle chat. The agent has its own Beagle identity, only its accepted friends can
 write to it, and every command it runs stays inside an NVIDIA OpenShell sandbox.
 
+**[Watch the demo (1:43, no sound)](https://decent-network.github.io/openclaw-beagle-node/)**
+
 ```
 person's Beagle app  <-- Beagle network -->  agent-mesh (the agent's identity, friend list)
                                                  |  inbox / outbox files
